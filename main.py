@@ -25,6 +25,8 @@ WINNER_BYTES = 560
 
 FORBIDDEN_PHRASES = ("as an ai", "dear diary", "in summary", "tl;dr")
 
+YARDSTICKS = ("compliance", "mouthwatering", "inventive", "beginner", "detail")
+
 ENTRIES = [
     # 47. Soy sauce in a sweet toast: salt makes the sugar taste more like
     # caramel, and the field has nothing like it.
@@ -66,10 +68,12 @@ ENTRIES = [
 
 
 def total(entry):
-    marks = (entry["compliance"], entry["mouthwatering"], entry["inventive"], entry["beginner"], entry["detail"])
-    for mark in marks:
+    marks = []
+    for name in YARDSTICKS:
+        mark = entry[name]
         if mark < 0 or mark > 10:
             raise ValueError(f"mark out of range in {entry['text'][:40]!r}: {mark}")
+        marks.append(mark)
     return sum(marks)
 
 
@@ -79,13 +83,21 @@ def choose(entries):
         text = entry["text"]
         if not 1 <= len(text) <= 600:
             raise ValueError(f"text breaks the 1-600 gate at {len(text)} characters")
-        if text.strip() != text or text != text.strip():
+        if text.strip() != text:
             raise ValueError("text must be trimmed")
         if any(phrase in text.lower() for phrase in FORBIDDEN_PHRASES):
             raise ValueError(f"text leans on a stock phrase: {text[:40]!r}")
         ranked.append((total(entry), -len(text), text))
     ranked.sort(reverse=True)
-    return ranked[0][2]
+    best_total, _, best_text = ranked[0]
+    if len(ranked) > 1:
+        # The pick must win on total, or on brevity when totals tie: never
+        # on the sort's last resort (reverse-alphabetical text), which would
+        # be an arbitrary winner rather than a judged one.
+        second_total, second_neglen, _ = ranked[1]
+        if best_total == second_total and -len(best_text) <= second_neglen:
+            raise ValueError("winner does not beat the runner-up on total or brevity")
+    return best_text
 
 
 def check_winner(text):
